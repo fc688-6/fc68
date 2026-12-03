@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>超级后台控制台</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const supabaseUrl = 'https://baztyrlzmqmswgwuvvqd.supabase.co'
+  const supabaseKey = 'sb_publishable_jADavoWfqR2EiNrcp9YACA_2acMvmi5'
+  window.supabase = window.supabase.createClient(supabaseUrl, supabaseKey)
+  const ADMIN_PWD = 'boss888' // 你的后台密码
+</script>
+<style>
+  :root{--bg:#15171c;--panel:#21242b;--panel2:#2a2e37;--line:#3a3f4a;--txt:#e8eaee;--sub:#9aa0ab;--gold:#e8b339;--win:#3fb950;--lose:#e74c3c;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--txt);font-size:15px;padding:16px 12px}
+  .wrap{max-width:480px;margin:0 auto}
+  .gate{max-width:300px;margin:20vh auto 0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;text-align:center}
+  .gate input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:11px;margin-bottom:12px;font-size:16px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer}
+  .btn.primary{background:#4a90d9;border-color:#4a90d9;color:#fff}
+  .btn.pass{background:var(--win);border-color:var(--win);color:#fff;padding:6px 12px}
+  .btn.reject{background:var(--lose);border-color:var(--lose);color:#fff;padding:6px 12px}
+  .btn.row{width:100%}
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}
+  .stat-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 10px;text-align:center}
+  .stat-card .s-num{font-size:20px;font-weight:700;color:var(--txt)}
+  .stat-card .s-label{color:var(--sub);font-size:12px;margin-top:3px}
+  .section-title{font-size:16px;font-weight:700;margin:20px 0 10px}
+  .list-item{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .li-info{flex:1;min-width:0}
+  .li-meta{color:var(--sub);font-size:12px;margin-top:3px}
+  .online-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .chat-box{display:flex;flex-direction:column;gap:8px;max-height:250px;overflow-y:auto;padding:10px;background:var(--panel2);border-radius:10px;margin-bottom:10px}
+  .chat-msg{display:flex;max-width:85%}
+  .chat-msg.player{align-self:flex-start}
+  .chat-msg.admin{align-self:flex-end}
+  .chat-bubble{padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.4}
+  .chat-msg.player .chat-bubble{background:var(--panel);color:var(--txt);border-bottom-left-radius:4px}
+  .chat-msg.admin .chat-bubble{background:#4a90d9;color:#fff;border-bottom-right-radius:4px}
+  .admin-range{width:100%;accent-color:#4a90d9;height:30px;margin-top:8px}
+  .rar-badge{font-size:12px;padding:2px 8px;border-radius:8px;background:#4a90d9;color:#fff}
+  textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px;min-height:60px;resize:vertical}
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <h2 style="margin-bottom:15px">后台验证</h2>
+  <input type="password" id="pwd" placeholder="输入后台密码">
+  <button class="btn primary row" onclick="checkPwd()">进入</button>
+</div>
+
+<div class="wrap" id="app" style="display:none">
+  <div class="section-title">数据概览（实时云端）</div>
+  <div class="stat-grid">
+    <div class="stat-card"><div class="s-num" id="onlineCount">0</div><div class="s-label">在线人数</div></div>
+    <div class="stat-card"><div class="s-num" id="totalPlayers">0</div><div class="s-label">总玩家数</div></div>
+    <div class="stat-card"><div class="s-num" id="totalRecharge">0</div><div class="s-label">累计充值(金币)</div></div>
+  </div>
+
+  <div class="section-title">充值申请</div>
+  <div id="rechargeList"><div style="color:var(--sub);text-align:center;padding:10px">加载中...</div></div>
+
+  <div class="section-title">玩家留言 / 客服消息</div>
+  <div id="chatList"><div style="color:var(--sub);text-align:center;padding:10px">加载中...</div></div>
+
+  <div class="section-title">在线玩家与金币</div>
+  <div id="playerList"><div style="color:var(--sub);text-align:center;padding:10px">加载中...</div></div>
+
+  <div class="section-title">胜率调节</div>
+  <div id="configList"></div>
+  <button class="btn primary row" style="margin-top:15px" onclick="saveConfig()">保存配置</button>
+</div>
+
+<script>
+var CONFIG_LABELS = {dice:'摇骰子',card:'扑克牌',archery:'射箭',roulette:'俄罗斯轮盘',dragon:'化龙'};
+var myInterval = null;
+
+function checkPwd(){
+  if(document.getElementById('pwd').value===ADMIN_PWD){
+    document.getElementById('gate').style.display='none';
+    document.getElementById('app').style.display='block';
+    loadAll();
+    if(myInterval) clearInterval(myInterval);
+    myInterval = setInterval(loadAll, 5000); // 每5秒自动刷新数据
+  } else alert('密码错误');
+}
+
+function loadAll(){
+  loadStatsAndPlayers();
+  loadRecharge();
+  loadChats();
+  loadConfig();
+}
+
+function loadStatsAndPlayers(){
+  var now = new Date();
+  window.supabase.from('player_profiles').select('*').order('last_active',{ascending:false}).then(function(r){
+    if(r.error || !r.data) return;
+    var list = r.data;
+    var online = 0;
+    var totalRecharge = 0;
+    
+    var html = list.map(function(p){
+      var isOnline = (now - new Date(p.last_active)) < 5*60*1000; // 5分钟内活跃算在线
+      if(isOnline) online++;
+      totalRecharge += Number(p.total_recharge || 0);
+      
+      var dot = isOnline ? 'var(--win)' : 'var(--sub)';
+      var status = isOnline ? '在线' : '离线';
+      var netColor = (p.win_count > p.lose_count) ? 'var(--win)' : 'var(--sub)';
+      
+      return '<div class="list-item"><div class="li-info">'+
+        '<b><span class="online-dot" style="background:'+dot+'"></span>'+p.username+'</b>'+
+        '<div class="li-meta">金币 <b style="color:var(--gold)">'+p.chips+'</b> · 充值 '+Number(p.total_recharge||0)+' · 胜 '+Number(p.win_count||0)+' 负 '+Number(p.lose_count||0)+'</div>'+
+      '</div><div style="text-align:right;color:'+netColor+';font-size:12px">'+status+'</div></div>';
+    }).join('');
+    
+    document.getElementById('onlineCount').innerText = online;
+    document.getElementById('totalPlayers').innerText = list.length;
+    document.getElementById('totalRecharge').innerText = totalRecharge;
+    document.getElementById('playerList').innerHTML = html || '<div style="color:var(--sub)">暂无玩家</div>';
+  });
+}
+
+function loadRecharge(){
+  window.supabase.from('recharge_apply').select('*').eq('status','待审核').order('id').then(function(r){
+    if(r.error || !r.data) return;
+    var el = document.getElementById('rechargeList');
+    if(r.data.length === 0){ el.innerHTML='<div style="color:var(--sub);text-align:center;padding:10px">暂无待审核申请</div>'; return; }
+    
+    el.innerHTML = r.data.map(function(x){
+      return '<div class="list-item"><div class="li-info"><b>'+x.player_id+'</b><div class="li-meta">¥'+x.amount+' → '+x.gold_num+' 金币</div></div>'+
+      '<div><button class="btn pass" onclick="passReq('+x.id+')">通过</button> <button class="btn reject" onclick="rejReq('+x.id+')">驳回</button></div></div>';
+    }).join('');
+  });
+}
+
+function passReq(id){
+  window.supabase.from('recharge_apply').update({status:'已审核'}).eq('id',id).then(function(){ loadRecharge(); });
+}
+function rejReq(id){
+  window.supabase.from('recharge_apply').update({status:'已驳回'}).eq('id',id).then(function(){ loadRecharge(); });
+}
+
+function loadChats(){
+  window.supabase.from('service_chats').select('*').order('created_at',{ascending:true}).limit(200).then(function(r){
+    if(r.error || !r.data) return;
+    var groups = {};
+    r.data.forEach(function(m){
+      if(!groups[m.player_id]) groups[m.player_id] = [];
+      groups[m.player_id].push(m);
+    });
+    
+    var keys = Object.keys(groups);
+    var el = document.getElementById('chatList');
+    if(!keys.length){ el.innerHTML='<div style="color:var(--sub);text-align:center;padding:10px">暂无消息</div>'; return; }
+    
+    el.innerHTML = keys.map(function(pid){
+      var msgs = groups[pid];
+      var mHtml = msgs.map(function(m){
+        return '<div class="chat-msg '+(m.from_who==='admin'?'admin':'player')+'"><div class="chat-bubble">'+m.text+'</div></div>';
+      }).join('');
+      
+      return '<div class="list-item" style="display:block"><b>'+pid+'</b>'+
+        '<div class="chat-box" style="margin-top:10px">'+mHtml+'</div>'+
+        '<div style="display:flex;gap:8px"><textarea id="reply_'+pid+'" placeholder="回复 '+pid+'..." style="height:40px;min-height:40px"></textarea><button class="btn primary" onclick="sendReply(\''+pid+'\')">发送</button></div></div>';
+    }).join('');
+  });
+}
+
+function sendReply(pid){
+  var txt = document.getElementById('reply_'+pid).value.trim();
+  if(!txt) return;
+  window.supabase.from('service_chats').insert({player_id:pid, from_who:'admin', text:txt}).then(function(r){
+    if(!r.error){ document.getElementById('reply_'+pid).value=''; loadChats(); }
+  });
+}
+
+function loadConfig(){
+  window.supabase.from('game_config').select('*').then(function(r){
+    if(r.error || !r.data) return;
+    var el = document.getElementById('configList');
+    el.innerHTML = r.data.map(function(x){
+      return '<div class="list-item" style="display:block"><div style="display:flex;justify-content:space-between"><b>'+(CONFIG_LABELS[x.key]||x.key)+'</b><span class="rar-badge" id="v_'+x.key+'">'+x.value+'%</span></div>'+
+      '<input type="range" min="10" max="90" step="5" value="'+x.value+'" id="i_'+x.key+'" class="admin-range" oninput="document.getElementById(\'v_'+x.key+'\').innerText=this.value+\'%\'"></div>';
+    }).join('');
+  });
+}
+
+function saveConfig(){
+  var updates = [];
+  document.querySelectorAll('input[type=range]').forEach(function(inp){
+    var key = inp.id.replace('i_','');
+    updates.push(window.supabase.from('game_config').update({value:Number(inp.value)}).eq('key', key));
+  });
+  Promise.all(updates).then(function(){ alert('全服胜率已保存并实时生效！'); });
+}
+</script>
+</body>
+</html>
